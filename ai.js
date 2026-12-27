@@ -64,7 +64,7 @@ function chat(){
       try{
         const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
           method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-          body:JSON.stringify({system_instruction:{parts:[{text:RULES}]},contents:[...talk.slice(-12),msg]})});
+          body:JSON.stringify({system_instruction:{parts:[{text:RULES+(window.extraRules?extraRules():"")}]},contents:[...talk.slice(-12),msg]})});
         const data=await res.json();
         if(!res.ok)throw new Error(data.error?.message||res.status);
         const reply=data.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||"").join("");
