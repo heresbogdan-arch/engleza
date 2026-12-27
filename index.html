@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engleza mea</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#1d3fbf">
+<style>
+:root{--bg:#eef1fb;--card:#fff;--ink:#14193a;--blue:#1d3fbf;--ok:#0f7a4a;--bad:#b3261e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10132a;--card:#1b2042;--ink:#eef1fb;--blue:#8da4ff;--ok:#5fd39a;--bad:#ff8a80}}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px}
+button,input{font:inherit;width:100%;box-sizing:border-box;padding:14px;margin:6px 0;border-radius:12px;border:2px solid var(--blue);background:var(--card);color:var(--ink)}
+button{cursor:pointer;text-align:left}
+.word{font-size:2.2rem;font-weight:800;color:var(--blue);margin:24px 0}
+.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="ai.js"></script>
+<script>
+// Adaugă cuvinte aici: "engleză|română"
+const WORDS = `hello|bună
+goodbye|la revedere
+thank you|mulțumesc
+please|te rog
+sorry|scuze
+yes|da
+water|apă
+bread|pâine
+milk|lapte
+apple|măr
+house|casă
+room|cameră
+window|fereastră
+door|ușă
+family|familie
+mother|mamă
+father|tată
+friend|prieten
+work|muncă
+school|școală
+book|carte
+car|mașină
+street|stradă
+city|oraș
+today|astăzi
+tomorrow|mâine
+yesterday|ieri
+morning|dimineață
+night|noapte
+three|trei
+through|prin
+thought|gând
+world|lume
+How are you?|Ce mai faci?
+My name is Ana|Numele meu este Ana
+I am hungry|Mi-e foame
+How much is it?|Cât costă?
+I don't understand|Nu înțeleg
+Where is the station?|Unde este gara?
+Can you help me?|Mă poți ajuta?`.split("\n").map(l=>{const [en,ro]=l.split("|");return{en,ro}});
+
+const app=document.getElementById("app");
+let stats={};
+try{stats=JSON.parse(localStorage.getItem("eng")||"{}")}catch(e){}
+let queue=[],i=0,score=0,mode="";
+
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text||"";if(cls)e.className=cls;app.append(e);return e};
+const btn=(text,fn)=>{const b=el("button",text);b.onclick=fn;return b};
+const shuffle=a=>[...a].sort(()=>Math.random()-.5);
+const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g,"").trim();
+
+function speak(text,rate=.9){
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);u.lang="en-US";u.rate=rate;
+  speechSynthesis.speak(u);
+}
+
+function home(){
+  app.innerHTML="";
+  el("h1","Engleza mea");
+  const known=Object.values(stats).filter(n=>n>=3).length;
+  el("p",`Cuvinte învățate: ${known} din ${WORDS.length}`);
+  btn("Test engleză → română",()=>start("enro"));
+  btn("Test română → engleză",()=>start("roen"));
+  btn("Scrie în engleză",()=>start("write"));
+  btn("Ascultă și scrie",()=>start("listen"));
+  btn("Exersează pronunția",()=>start("say"));
+  btn("💬 Vorbește cu profesorul AI",chat);
+}
+
+// Cuvintele greșite sau noi apar primele
+function start(m){
+  mode=m;i=0;score=0;
+  queue=shuffle(WORDS).sort((a,b)=>(stats[a.en]||0)-(stats[b.en]||0)).slice(0,10);
+  show();
+}
+
+function show(){
+  app.innerHTML="";
+  if(i>=queue.length){
+    el("h1",`Ai răspuns corect la ${score} din ${queue.length}`);
+    btn("Încă o rundă",()=>start(mode));btn("Meniu",home);return;
+  }
+  const w=queue[i];
+  el("p",`Întrebarea ${i+1} din ${queue.length}`);
+  if(mode==="enro"||mode==="roen"){
+    const from=mode==="enro"?"en":"ro",to=mode==="enro"?"ro":"en";
+    el("div",w[from],"word");
+    if(from==="en")btn("🔊 Ascultă",()=>speak(w.en));
+    const opts=shuffle([w,...shuffle(WORDS.filter(x=>x!==w)).slice(0,3)]);
+    const bs=opts.map(o=>btn(o[to],()=>{bs.forEach(b=>b.disabled=true);answer(o===w,w)}));
+  }else if(mode==="write"||mode==="listen"){
+    if(mode==="write")el("div",w.ro,"word");
+    else{el("p","Ce auzi?");btn("🔊 Ascultă",()=>speak(w.en));btn("🐢 Mai rar",()=>speak(w.en,.5));}
+    const inp=el("input");inp.placeholder="Scrie în engleză";inp.autocapitalize="off";inp.spellcheck=false;
+    const check=btn("Verifică",()=>{if(!inp.value.trim())return;check.disabled=inp.disabled=true;answer(clean(inp.value)===clean(w.en),w)});
+    inp.onkeydown=e=>{if(e.key==="Enter")check.click()};
+  }else pronounce(w);
+}
+
+function pronounce(w){
+  el("div",w.en,"word");el("p",w.ro);
+  btn("🔊 Ascultă",()=>speak(w.en));
+  btn("🐢 Mai rar",()=>speak(w.en,.5));
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const msg=el("p","");
+  if(!R){msg.textContent="Browserul nu recunoaște vocea. Deschide în Chrome.";btn("Sari peste",()=>{i++;show()});return;}
+  const mic=btn("🎤 Spune tu",()=>{
+    const r=new R();r.lang="en-US";r.maxAlternatives=3;
+    mic.disabled=true;msg.className="";msg.textContent="Te ascult...";
+    r.onresult=e=>{
+      const heard=[...e.results[0]].map(a=>a.transcript);
+      const good=heard.some(h=>clean(h)===clean(w.en));
+      if(good){skip.remove();mic.remove();msg.textContent="";answer(true,w);}
+      else{msg.className="bad";msg.textContent=`Am auzit „${heard[0]}”. Ascultă din nou și mai încearcă.`;}
+    };
+    r.onerror=()=>{msg.textContent="Nu am auzit. Verifică microfonul și internetul."};
+    r.onend=()=>{mic.disabled=false};
+    r.start();
+  });
+  const skip=btn("Nu reușesc încă",()=>{skip.remove();mic.remove();answer(false,w)});
+}
+
+function answer(good,w){
+  stats[w.en]=good?(stats[w.en]||0)+1:0;
+  try{localStorage.setItem("eng",JSON.stringify(stats))}catch(e){}
+  if(good)score++;
+  el("p",good?"Corect!":`Greșit. Corect este: ${w.en} = ${w.ro}`,good?"ok":"bad");
+  speak(w.en);
+  btn("Continuă",()=>{i++;show()});
+  btn("Meniu",home);
+}
+
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+home();
+</script>
+</body>
+</html>
