@@ -32,17 +32,26 @@ function chat(){
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(R)[["en-US","🎤 Vorbesc în engleză"],["ro-RO","🎤 Întreb în română"]].forEach(([lang,label])=>{
     const b=btn(label,()=>{
-      if(stopMic()===b)return;
-      let on=true;
+      if(active&&active.button===b){active(true);return;}
+      stopMic();
+      let on=true,sendAfter=false;
       const listen=()=>{
         const r=new R();r.lang=lang;
         r.onresult=e=>{inp.value=(inp.value+" "+e.results[0][0].transcript).trim()};
         r.onerror=e=>{if(e.error!=="no-speech")stop()};
-        r.onend=()=>{if(on&&b.isConnected)listen()};
+        r.onend=()=>{
+          if(on&&b.isConnected){listen();return;}
+          if(sendAfter&&b.isConnected&&inp.value.trim())send.click();
+        };
         stop.rec=r;r.start();
       };
-      const stop=()=>{on=false;stop.rec.abort();b.textContent=label;active=null;return b};
-      active=stop;b.textContent="⏹ Am terminat de vorbit";listen();
+      const stop=finish=>{
+        on=false;sendAfter=finish===true;
+        if(sendAfter)stop.rec.stop();else stop.rec.abort();
+        b.textContent=label;active=null;
+      };
+      stop.button=b;
+      active=stop;b.textContent="⏹ Gata, trimite";listen();
     });
   });
   const send=btn("Trimite",async()=>{
